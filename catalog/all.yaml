@@ -1,0 +1,12 @@
+# Entry point Backstage reads (see backstage/values.yaml). Everything else is
+# reached from here.
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: atlas-platform
+  description: Atlas IDP - organisation, systems and golden-path templates
+spec:
+  targets:
+    - ./org.yaml
+    - ./systems.yaml
+    - ../templates/fastapi-service/template.yaml

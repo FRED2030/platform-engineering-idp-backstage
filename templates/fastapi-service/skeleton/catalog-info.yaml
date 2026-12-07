@@ -1,0 +1,35 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ${{ values.name }}
+  description: ${{ values.description }}
+  annotations:
+    github.com/project-slug: ${{ values.repoOwner }}/${{ values.repoName }}
+    backstage.io/techdocs-ref: dir:.
+    argocd/app-name: ${{ values.name }}
+    backstage.io/kubernetes-id: ${{ values.name }}
+  tags: [python, fastapi]
+  links:
+    - title: Repository
+      url: https://github.com/${{ values.repoOwner }}/${{ values.repoName }}
+spec:
+  type: service
+  lifecycle: experimental
+  owner: ${{ values.owner }}
+  system: ${{ values.system }}
+{%- if values.database | string == "true" %}
+  dependsOn:
+    - resource:${{ values.name }}-db
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: ${{ values.name }}-db
+  description: PostgreSQL database for ${{ values.name }}, provisioned through the platform Database API (Crossplane).
+spec:
+  type: database
+  owner: ${{ values.owner }}
+  system: ${{ values.system }}
+  dependencyOf:
+    - component:${{ values.name }}
+{%- endif %}

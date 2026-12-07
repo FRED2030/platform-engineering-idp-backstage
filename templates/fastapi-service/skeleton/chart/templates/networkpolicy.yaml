@@ -1,0 +1,25 @@
+# Default deny, then allow: HTTP in, DNS out{{ if .Values.database.enabled }}, Postgres out{{ end }}.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - port: 8080
+          protocol: TCP
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- if .Values.database.enabled }}
+    - ports:
+        - port: 5432
+          protocol: TCP
+    {{- end }}

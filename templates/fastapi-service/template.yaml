@@ -1,0 +1,141 @@
+# Golden path: a production-ready Python service in one form.
+#
+# What the developer gets, without writing any of it:
+#   - a GitHub repository with a FastAPI service, tests, a hardened Dockerfile,
+#     a Helm chart, CI (lint, test, image build and push) and TechDocs
+#   - optionally a PostgreSQL database, requested through the platform's
+#     Crossplane Database API (no tickets, no cloud console)
+#   - a pull request to the platform repo that makes Argo CD deploy it
+#   - an entry in the Backstage catalog, with owner, system and docs
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: fastapi-service
+  title: Python service (FastAPI)
+  description: A FastAPI service with CI, a Helm chart, GitOps deployment with Argo CD, and an optional PostgreSQL database.
+  tags: [python, fastapi, recommended, golden-path]
+  links:
+    - title: Platform docs
+      url: https://github.com/FRED2030/platform-engineering-idp-backstage#readme
+spec:
+  owner: group:platform-team
+  type: service
+
+  parameters:
+    - title: About the service
+      required: [name, description, owner]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Lowercase, used for the repository, the Kubernetes namespace and the catalog.
+          pattern: "^[a-z][a-z0-9-]{1,30}[a-z0-9]$"
+          ui:autofocus: true
+        description:
+          title: Description
+          type: string
+          maxLength: 120
+        owner:
+          title: Owning team
+          type: string
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        system:
+          title: System
+          type: string
+          default: commerce
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: System
+
+    - title: Dependencies
+      properties:
+        database:
+          title: PostgreSQL database
+          type: boolean
+          default: false
+          description: Provisioned by the platform (Postgres on kind, RDS on AWS). Credentials arrive as a Kubernetes Secret.
+
+    - title: Repository
+      required: [repoUrl]
+      properties:
+        repoUrl:
+          title: Repository location
+          type: string
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts: [github.com]
+
+  steps:
+    - id: fetch
+      name: Render the service from the golden-path skeleton
+      action: fetch:template
+      input:
+        url: ./skeleton
+        # GitHub Actions and Helm use the same ${{ }} / {{ }} syntax as the
+        # scaffolder, so these files are copied as they are.
+        copyWithoutTemplating:
+          - .github/workflows/**
+          - chart/templates/**
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          owner: ${{ parameters.owner }}
+          system: ${{ parameters.system }}
+          database: ${{ parameters.database }}
+          repoOwner: ${{ (parameters.repoUrl | parseRepoUrl).owner }}
+          repoName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+
+    - id: publish
+      name: Create the GitHub repository
+      action: publish:github
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        description: ${{ parameters.description }}
+        defaultBranch: main
+        repoVisibility: public
+
+    - id: gitops
+      name: Render the deployment entry
+      action: fetch:template
+      input:
+        url: ./gitops
+        targetPath: ./gitops-pr
+        values:
+          name: ${{ parameters.name }}
+          owner: ${{ parameters.owner }}
+          database: ${{ parameters.database }}
+          repoUrl: https://github.com/${{ (parameters.repoUrl | parseRepoUrl).owner }}/${{ (parameters.repoUrl | parseRepoUrl).repo }}
+
+    - id: deploy
+      name: Open the deployment pull request
+      action: publish:github:pull-request
+      input:
+        repoUrl: github.com?owner=FRED2030&repo=platform-engineering-idp-backstage
+        branchName: deploy-${{ parameters.name }}
+        title: "Deploy ${{ parameters.name }}"
+        description: |
+          Adds `${{ parameters.name }}` to the Argo CD ApplicationSet.
+          Merging this deploys the service to its own namespace.
+        sourcePath: ./gitops-pr
+        targetPath: gitops/services
+
+    - id: register
+      name: Register in the catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+  output:
+    links:
+      - title: Repository
+        url: ${{ steps.publish.output.remoteUrl }}
+      - title: Deployment pull request
+        url: ${{ steps.deploy.output.remoteUrl }}
+      - title: Open in catalog
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}

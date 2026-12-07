@@ -1,0 +1,28 @@
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: engineering
+  description: All product engineering teams
+spec:
+  type: department
+  children: [platform-team, payments-team]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-team
+  description: Builds and runs the internal developer platform (Backstage, Argo CD, Crossplane)
+spec:
+  type: team
+  parent: engineering
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: payments-team
+  description: Owns checkout, orders and payments services
+spec:
+  type: team
+  parent: engineering
+  children: []

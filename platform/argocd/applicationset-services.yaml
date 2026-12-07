@@ -1,0 +1,67 @@
+# One Argo CD Application per service, generated from gitops/services/*/config.json.
+# The golden-path template adds that file in a pull request, so "merge the PR"
+# is the whole deployment step. Deleting the file removes the service.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: services
+  namespace: argocd
+spec:
+  description: Application services created from golden-path templates
+  sourceRepos:
+    - https://github.com/FRED2030/*
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/FRED2030/platform-engineering-idp-backstage.git
+        revision: main
+        files:
+          - path: gitops/services/*/config.json
+  template:
+    metadata:
+      name: "{{ .name }}"
+      labels:
+        atlas.dev/owner: '{{ .owner | replace ":" "_" | replace "/" "_" }}'
+    spec:
+      project: services
+      source:
+        repoURL: "{{ .repoURL }}"
+        targetRevision: main
+        path: chart
+        helm:
+          releaseName: "{{ .name }}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{ .name }}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m

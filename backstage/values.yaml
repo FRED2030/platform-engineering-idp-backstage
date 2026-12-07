@@ -1,0 +1,58 @@
+# Values for the official Backstage Helm chart (backstage/backstage).
+# Uses the upstream Backstage image, so this repository contains no generated
+# Backstage app: only configuration, catalog data and templates.
+backstage:
+  image:
+    registry: ghcr.io
+    repository: backstage/backstage
+    tag: 1.55.2
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+  # Optional: a GitHub token lets the scaffolder create repositories and pull
+  # requests. Without it the catalog still loads (public repository).
+  extraEnvVarsSecrets:
+    - backstage-github
+
+  appConfig:
+    app:
+      title: Atlas Developer Portal
+      baseUrl: http://localhost:7007
+    organization:
+      name: Atlas
+    backend:
+      baseUrl: http://localhost:7007
+      listen:
+        port: 7007
+      database:
+        client: better-sqlite3
+        connection: ":memory:"
+    auth:
+      providers:
+        guest:
+          dangerouslyAllowOutsideDevelopment: true
+    integrations:
+      github:
+        - host: github.com
+          token: ${GITHUB_TOKEN}
+    techdocs:
+      builder: local
+      generator:
+        runIn: local
+      publisher:
+        type: local
+    catalog:
+      rules:
+        - allow: [Component, System, API, Resource, Location, Template, Group, User, Domain]
+      locations:
+        - type: url
+          target: https://github.com/FRED2030/platform-engineering-idp-backstage/blob/main/catalog/all.yaml
+
+service:
+  ports:
+    backend: 7007

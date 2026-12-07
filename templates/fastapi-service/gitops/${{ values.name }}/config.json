@@ -1,0 +1,6 @@
+{
+  "name": "${{ values.name }}",
+  "owner": "${{ values.owner }}",
+  "repoURL": "${{ values.repoUrl }}",
+  "database": ${{ values.database }}
+}

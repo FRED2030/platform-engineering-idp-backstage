@@ -1,0 +1,15 @@
+{{- if .Values.database.enabled }}
+# Self-service database through the platform's Crossplane API. The platform
+# writes the connection details to the Secret <release>-conn.
+apiVersion: platform.atlas.dev/v1alpha1
+kind: Database
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  size: {{ .Values.database.size }}
+  version: {{ .Values.database.version | quote }}
+  crossplane:
+    compositionSelector:
+      matchLabels:
+        provider: {{ .Values.database.provider }}
+{{- end }}

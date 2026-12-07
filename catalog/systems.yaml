@@ -1,0 +1,78 @@
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: commerce
+  description: Everything a customer touches to buy something
+spec:
+  owner: group:payments-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: commerce
+  description: Order, catalog and payment services
+spec:
+  owner: group:payments-team
+  domain: commerce
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: atlas-platform
+  description: The internal developer platform itself
+  links:
+    - title: Repository
+      url: https://github.com/FRED2030/platform-engineering-idp-backstage
+spec:
+  owner: group:platform-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: developer-portal
+  description: Backstage - service catalog, golden-path templates and TechDocs
+  annotations:
+    github.com/project-slug: FRED2030/platform-engineering-idp-backstage
+spec:
+  type: website
+  lifecycle: production
+  owner: group:platform-team
+  system: atlas-platform
+  dependsOn:
+    - resource:argocd
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: argocd
+  description: Argo CD - deploys every service registered under gitops/services (ApplicationSet)
+spec:
+  type: gitops-controller
+  owner: group:platform-team
+  system: atlas-platform
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: database-api
+  description: Self-service PostgreSQL (Crossplane XRD platform.atlas.dev/v1alpha1 Database)
+spec:
+  type: crossplane-xrd
+  lifecycle: production
+  owner: group:platform-team
+  system: atlas-platform
+  definition:
+    $text: ../platform/crossplane/xrd-database.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: crossplane
+  description: Crossplane - serves the platform's infrastructure APIs
+spec:
+  type: service
+  lifecycle: production
+  owner: group:platform-team
+  system: atlas-platform
+  providesApis:
+    - api:database-api

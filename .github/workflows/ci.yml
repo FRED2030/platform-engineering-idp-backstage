@@ -1,0 +1,89 @@
+# Every third-party action is pinned to a full commit SHA (version in a comment).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CHECKOV_IMAGE: bridgecrew/checkov:3.4.14
+
+jobs:
+  platform:
+    name: Catalog, template and platform checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/render-template.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rendered-services
+          path: build/rendered
+          include-hidden-files: true
+
+  generated-service:
+    name: Generated service (${{ matrix.service }})
+    needs: platform
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [orders-api, catalog-api]
+    defaults:
+      run:
+        working-directory: build/rendered/${{ matrix.service }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rendered-services
+          path: build/rendered
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check . && ruff format --check .
+      - run: pytest -q
+      - run: helm lint chart --strict
+      - run: docker build -t "${{ matrix.service }}:ci" .
+      - name: Checkov (Dockerfile, Helm chart, workflow of the generated repo)
+        run: docker run --rm -v "$PWD:/w" -w /w "$CHECKOV_IMAGE" -d . --framework dockerfile helm github_actions
+
+  e2e:
+    name: Golden path on kind (template -> service -> Crossplane database)
+    needs: platform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: atlas
+      - run: COMPONENTS=crossplane ./scripts/kind-up.sh
+      - run: ./scripts/e2e.sh
+
+  security:
+    name: Checkov (platform manifests and workflows)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker run --rm -v "$PWD:/w" -w /w "$CHECKOV_IMAGE" -d . --framework github_actions kubernetes --skip-path templates/fastapi-service/skeleton --skip-path node_modules

@@ -1,0 +1,9 @@
+# What an application team writes (or what the golden-path template writes for them).
+apiVersion: platform.atlas.dev/v1alpha1
+kind: Database
+metadata:
+  name: demo
+  namespace: demo
+spec:
+  size: small
+  version: "17"

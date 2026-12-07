@@ -1,0 +1,22 @@
+image:
+  repository: ghcr.io/${{ values.repoOwner | lower }}/${{ values.repoName | lower }}
+  # CI sets this to sha-<commit> after each image push on main (GitOps: Argo CD
+  # deploys whatever this file says).
+  tag: main
+
+replicas: 2
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+database:
+  enabled: ${{ values.database }}
+  size: small
+  version: "17"
+  # Which implementation the platform uses: local (Postgres on the cluster) or aws (RDS).
+  provider: local

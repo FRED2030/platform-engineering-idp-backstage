@@ -1,0 +1,12 @@
+compact: true
+quiet: true
+skip-check:
+  # The namespace is set at deploy time by Argo CD (one namespace per service).
+  - CKV_K8S_21
+  # Images are tagged sha-<commit> by CI and never re-pushed, so a tag is as
+  # immutable as a digest and IfNotPresent is the right pull policy.
+  - CKV_K8S_43
+  - CKV_K8S_15
+  # Database credentials arrive as environment variables from the platform's
+  # connection Secret: the standard twelve-factor contract for the golden path.
+  - CKV_K8S_35

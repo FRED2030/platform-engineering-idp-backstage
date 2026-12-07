@@ -1,0 +1,5 @@
+fastapi==0.165.2
+uvicorn==0.56.0
+{%- if values.database | string == "true" %}
+psycopg[binary]==3.3.9
+{%- endif %}

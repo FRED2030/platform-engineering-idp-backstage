@@ -1,0 +1,62 @@
+# The platform's self-service database API.
+#
+# A team asks for "a small Postgres 17" and gets back a Secret with the
+# connection details. Which implementation they get is the platform team's
+# decision (composition selection), not theirs:
+#   provider: local  -> Postgres StatefulSet in the team's namespace (kind, dev)
+#   provider: aws    -> Amazon RDS for PostgreSQL (staging, prod)
+#
+# Both compositions write the same Secret shape (<name>-conn: endpoint, port,
+# username, password, database), so the application code never changes.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: databases.platform.atlas.dev
+spec:
+  scope: Namespaced
+  group: platform.atlas.dev
+  names:
+    kind: Database
+    plural: databases
+  defaultCompositionRef:
+    name: database-local
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      additionalPrinterColumns:
+        - name: ENGINE
+          type: string
+          jsonPath: .spec.version
+        - name: SIZE
+          type: string
+          jsonPath: .spec.size
+        - name: SECRET
+          type: string
+          jsonPath: .status.secretName
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                size:
+                  type: string
+                  description: small (dev), medium or large. Maps to storage locally and to an instance class on AWS.
+                  enum: [small, medium, large]
+                  default: small
+                version:
+                  type: string
+                  description: PostgreSQL major version.
+                  enum: ["16", "17"]
+                  default: "17"
+            status:
+              type: object
+              properties:
+                endpoint:
+                  type: string
+                  description: Hostname applications connect to.
+                secretName:
+                  type: string
+                  description: Secret holding endpoint, port, username, password and database.

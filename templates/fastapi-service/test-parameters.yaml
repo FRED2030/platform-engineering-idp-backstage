@@ -1,0 +1,14 @@
+# Form answers used by CI to render and test the template (tests/template.test.mjs).
+- name: orders-api
+  description: Takes and tracks customer orders
+  owner: group:default/payments-team
+  system: commerce
+  database: true
+  repoUrl: github.com?owner=FRED2030&repo=orders-api
+
+- name: catalog-api
+  description: Product catalog, read-only
+  owner: group:default/payments-team
+  system: commerce
+  database: false
+  repoUrl: github.com?owner=FRED2030&repo=catalog-api

@@ -1,0 +1,86 @@
+# Database -> Amazon RDS for PostgreSQL (namespaced managed resource from the
+# Upbound AWS provider, Crossplane v2 style). Selected with
+#   spec.crossplane.compositionSelector.matchLabels.provider: aws
+#
+# Requires provider-aws-rds and a ProviderConfig in the cluster. The network
+# (DB subnet group, security group) is owned by the platform team and found by
+# label, so application teams never handle VPC details.
+#
+# The provider writes endpoint, port, username and password to <name>-conn: the
+# same Secret shape as the local composition, so applications do not change.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: database-aws
+  labels:
+    provider: aws
+spec:
+  compositeTypeRef:
+    apiVersion: platform.atlas.dev/v1alpha1
+    kind: Database
+  mode: Pipeline
+  pipeline:
+    - step: render
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $observed := .observed.resources | default (dict) }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $class := dict "small" "db.t4g.micro" "medium" "db.t4g.large" "large" "db.r7g.xlarge" }}
+            {{- $storage := dict "small" 20 "medium" 100 "large" 500 }}
+            {{- $size := $xr.spec.size | default "small" }}
+            {{- $conditions := dig "rds" "resource" "status" "conditions" (list) $observed }}
+            {{- $ready := "False" }}
+            {{- range $conditions }}{{ if and (eq .type "Ready") (eq .status "True") }}{{ $ready = "True" }}{{ end }}{{ end }}
+            ---
+            apiVersion: rds.aws.m.upbound.io/v1beta1
+            kind: Instance
+            metadata:
+              name: {{ $name }}
+              namespace: {{ $ns }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: rds
+                gotemplating.fn.crossplane.io/ready: {{ $ready | quote }}
+            spec:
+              forProvider:
+                region: eu-west-1
+                engine: postgres
+                engineVersion: {{ $xr.spec.version | default "17" | quote }}
+                instanceClass: {{ get $class $size }}
+                allocatedStorage: {{ get $storage $size }}
+                storageType: gp3
+                storageEncrypted: true
+                dbName: app
+                username: app
+                autoGeneratePassword: true
+                passwordSecretRef:
+                  name: {{ $name }}-master
+                  key: password
+                multiAz: {{ ne $size "small" }}
+                backupRetentionPeriod: 7
+                deletionProtection: {{ ne $size "small" }}
+                skipFinalSnapshot: {{ eq $size "small" }}
+                publiclyAccessible: false
+                autoMinorVersionUpgrade: true
+                performanceInsightsEnabled: true
+                dbSubnetGroupNameSelector:
+                  matchLabels:
+                    platform.atlas.dev/network: shared
+                vpcSecurityGroupIdSelector:
+                  matchLabels:
+                    platform.atlas.dev/network: shared
+              writeConnectionSecretToRef:
+                name: {{ $name }}-conn
+            ---
+            apiVersion: platform.atlas.dev/v1alpha1
+            kind: Database
+            status:
+              endpoint: {{ dig "rds" "resource" "status" "atProvider" "address" "pending" $observed }}
+              secretName: {{ $name }}-conn
